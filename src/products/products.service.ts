@@ -5,13 +5,13 @@ import { CreateProductDto } from './dto/create-product.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
 import { Product } from './entities/product.entity.js';
 import { normalizeArabic } from '../search/normalize-arabic.js';
+import { expandQuery } from '../search/synonyms.js';
 
 @Injectable()
 export class ProductsService {
   constructor(
     @InjectRepository(Product)
     private readonly products: Repository<Product>,
-    
   ) {}
 
   private normalizeSearchText(product: Product): string {
@@ -68,8 +68,12 @@ export class ProductsService {
     if (!normalizedQuery) {
       return [];
     }
+    const expandedQueries = expandQuery(normalizedQuery);
+
     return this.products.find({
-      where: { searchText: ILike(`%${normalizedQuery}%`) },
+      where: expandedQueries.map((word) => ({
+        searchText: ILike(`%${word}%`),
+      })),
       order: { createdAt: 'ASC' },
     });
   }

@@ -25,6 +25,10 @@ export class Product {
 @Column({ type: 'varchar', length: 100, nullable: true })
 brand: string | null;
 
+//searchText
+  @Column({ type: 'text', default: '' })
+  searchText: string;
+
   @Column({ default: true })
   inStock: boolean;
 

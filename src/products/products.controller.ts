@@ -29,10 +29,16 @@ export class ProductsController {
     return this.productsService.findAll(category);
   }
 
+   @Get('search')
+  search(@Query('query') query?: string) {
+    return this.productsService.search(query);
+  }
+  
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.productsService.findOne(id);
   }
+
 
   @Patch(':id')
   update(

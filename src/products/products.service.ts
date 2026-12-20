@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, Repository } from 'typeorm';
+import { Brackets, Repository } from 'typeorm';
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
 import { Product } from './entities/product.entity.js';
@@ -63,18 +63,59 @@ export class ProductsService {
     return product;
   }
 
-  search(query?: string) {
+  search(
+    query?: string,
+    maxPrice?: number,
+    minPrice?: number,
+    category?: string,
+    brand?: string,
+  ) {
     const normalizedQuery = normalizeArabic(query ?? '');
     if (!normalizedQuery) {
       return [];
     }
-    const expandedQueries = expandQuery(normalizedQuery);
+    const words = normalizedQuery.split(' ') ?? [];
+    const groupedWords = words.map((word) => expandQuery(word));
+    const builder = this.products.createQueryBuilder('product');
+    const namePrefix = `${(query ?? '').trim()}%`;
+    builder.addSelect(
+      `CASE WHEN product.name ILIKE :namePrefix THEN 1 ELSE 0 END`,
+      'name_prefix_score',
+    );
+    builder.setParameter('namePrefix', namePrefix);
+    builder.where(
+      new Brackets((qb) => {
+        groupedWords.forEach((synonyms, wordIndex) => {
+          qb.andWhere(
+            new Brackets((subQb) => {
+              synonyms.forEach((word, synonymIndex) => {
+                const paramName = `word_${wordIndex}_${synonymIndex}`;
+                subQb.orWhere(`product.searchText LIKE :${paramName}`, {
+                  [paramName]: `%${word}%`,
+                });
+              });
+            }),
+          );
+        });
+      }),
+    );
 
-    return this.products.find({
-      where: expandedQueries.map((word) => ({
-        searchText: ILike(`%${word}%`),
-      })),
-      order: { createdAt: 'ASC' },
-    });
+    if (maxPrice !== undefined) {
+      builder.andWhere('product.price <= :maxPrice', { maxPrice });
+    }
+    if (minPrice !== undefined) {
+      builder.andWhere('product.price >= :minPrice', { minPrice });
+    }
+    if (category !== undefined) {
+      builder.andWhere('product.category = :category', { category });
+    }
+    if (brand !== undefined) {
+      builder.andWhere('product.brand = :brand', { brand });
+    }
+
+    return builder
+      .orderBy('name_prefix_score', 'DESC')
+      .addOrderBy('product.createdAt', 'ASC')
+      .getMany();
   }
 }
